@@ -1,0 +1,4 @@
+split-openfeature-client provides CMake targets:
+
+    find_package(split-openfeature-client CONFIG REQUIRED)
+    target_link_libraries(main PRIVATE split::openfeature_client)

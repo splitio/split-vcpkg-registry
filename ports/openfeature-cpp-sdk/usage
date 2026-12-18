@@ -1,0 +1,4 @@
+openfeature-cpp-sdk provides CMake targets:
+
+    find_package(openfeature CONFIG REQUIRED)
+    target_link_libraries(main PRIVATE openfeature::sdk)

@@ -1,0 +1,10 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(absl CONFIG)
+find_dependency(Threads)
+
+if(NOT TARGET openfeature::sdk)
+    include("${CMAKE_CURRENT_LIST_DIR}/openfeature-targets.cmake")
+endif()
+check_required_components(openfeature)

@@ -39,3 +39,6 @@ trigger:
         - name: settle_seconds
           type: String
           value: "90"
+        - name: registry_branch
+          type: String
+          value: main

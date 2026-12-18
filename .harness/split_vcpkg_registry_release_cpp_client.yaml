@@ -27,6 +27,11 @@ pipeline:
       description: Wait before resolving the tags, so every tag of a release has been pushed (the tag trigger sets 90).
       required: true
       value: <+input>.default(0)
+    - name: registry_branch
+      type: String
+      description: Registry branch to release from or, in a dry run of a release the registry already has, to test as it is (for example a pull request branch). main for a release.
+      required: true
+      value: <+input>.default(main)
   stages:
     - stage:
         name: Release
@@ -58,6 +63,7 @@ pipeline:
                       PORT_VERSION: <+pipeline.variables.port_version>
                       DRY_RUN: <+pipeline.variables.dry_run>
                       SETTLE_SECONDS: <+pipeline.variables.settle_seconds>
+                      REGISTRY_BRANCH: <+pipeline.variables.registry_branch>
                       HC_TOKEN: <+secrets.getValue("harness-code-token")>
                       VCPKG_RELEASE: 2026.10.16
                       CXX_STANDARD: "20"
@@ -77,7 +83,7 @@ pipeline:
                       export VCPKG_ROOT=/harness/vcpkg VCPKG_DISABLE_METRICS=1
 
                       git -c credential.helper= -c 'credential.helper=!f() { echo username=token; echo "password=${HC_TOKEN}"; }; f' \
-                        clone -q --branch main https://git0.harness.io/l7B_kbSEQD2wjrM7PShm5w/PROD/Harness_Split/split-vcpkg-registry.git /harness/registry
+                        clone -q --branch "$REGISTRY_BRANCH" https://git0.harness.io/l7B_kbSEQD2wjrM7PShm5w/PROD/Harness_Split/split-vcpkg-registry.git /harness/registry
                       cd /harness/registry
-                      git log -1 --format='registry main: %H %s'
+                      git log -1 --format="registry $REGISTRY_BRANCH: %H %s"
                       WORK_DIR=/harness/work tools/release.sh "$TAG"

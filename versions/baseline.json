@@ -1,10 +1,18 @@
 {
   "default": {
+    "openfeature-cpp-sdk": {
+      "baseline": "0.1.5",
+      "port-version": 0
+    },
     "split-client-side": {
       "baseline": "0.2.0",
       "port-version": 0
     },
     "split-commons": {
+      "baseline": "0.2.0",
+      "port-version": 0
+    },
+    "split-openfeature-client": {
       "baseline": "0.2.0",
       "port-version": 0
     },
