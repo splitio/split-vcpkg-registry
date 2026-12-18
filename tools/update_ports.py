@@ -115,21 +115,25 @@ def padded(version):
 def resolve_minimums(minimums, vcpkg_root):
     """Maps each CMake minimum to the lowest version the vcpkg version database has at or above it.
 
-    A version>= must name a version vcpkg knows (nlohmann-json has 3.11.2, never 3.11.0), or every install fails.
+    A version>= must name a version vcpkg knows (nlohmann-json has 3.11.2, never 3.11.0), and that version must use the
+    same scheme as the port's current version, or every install fails: vcpkg cannot compare a "version-string" entry
+    such as curl 7.68.0 with the relaxed "version" curl has today. The newest entry (first in the file) sets the scheme.
     """
     resolved = {}
     for port, minimum in minimums.items():
         db = vcpkg_root / "versions" / f"{port[0]}-" / f"{port}.json"
         if not db.exists():
             raise ReleaseError(f"no vcpkg version database for {port} at {db}")
+        entries = json.loads(db.read_text())["versions"]
+        scheme = next((key for key in VERSION_KEYS if entries and key in entries[0]), None)
         candidates = []
-        for entry in json.loads(db.read_text())["versions"]:
-            text = next((entry[key] for key in VERSION_KEYS if key in entry), None)
+        for entry in entries:
+            text = entry.get(scheme)
             if text is None or not NUMERIC_VERSION_RE.match(text) or padded(text) < padded(minimum):
                 continue
             candidates.append((padded(text), entry.get("port-version", 0), text))
         if not candidates:
-            raise ReleaseError(f"vcpkg has no {port} at or above {minimum}, which the SDK's CMake needs")
+            raise ReleaseError(f"vcpkg has no {port} ({scheme}) at or above {minimum}, which the SDK's CMake needs")
         _, port_version, text = min(candidates)
         resolved[port] = f"{text}#{port_version}" if port_version else text
     return resolved
