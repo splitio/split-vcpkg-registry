@@ -4,7 +4,8 @@
 The cpp-client repository stays the source of truth: each registry port is derived from the in-repo overlay port
 (packaging/vcpkg/ports/<port>) at the release commit. The only differences are that the registry port downloads the
 release from GitHub (vcpkg_from_github at the commit, pinned by SHA512) instead of building the checkout it sits in,
-and that the manifest carries the public homepage and, for a port-only fix, a port-version.
+and that the manifest carries the public homepage, a version>= for every dependency whose minimum the SDK's
+cmake/dependencies.cmake states, and, for a port-only fix, a port-version.
 
 A port is (re)generated only when the registry does not have that version yet, or when a higher port-version is
 asked for. Published versions are never rewritten. The result is written as JSON to --summary.
@@ -24,6 +25,19 @@ PRODUCTS = {
 }
 TAG_RE = re.compile(r"^split-(commons|client-side|server-side)-v(\d+\.\d+\.\d+)$")
 HOMEPAGE = "https://github.com/splitio/cpp-client"
+
+# CMake package -> vcpkg port, for the dependencies whose minimum version the SDK's CMake states. The registry port
+# builds with dependency fetching off, so vcpkg must pick a version that satisfies find_package; a version>= on the
+# port dependency makes vcpkg choose (or report) that instead of failing at configure time.
+DEPENDENCIES_CMAKE = "cmake/dependencies.cmake"
+CMAKE_PACKAGE_PORTS = {
+    "CURL": "curl",
+    "nlohmann_json": "nlohmann-json",
+    "PCRE2": "pcre2",
+    "ZLIB": "zlib",
+    "hiredis": "hiredis",
+}
+FIND_PACKAGE_RE = re.compile(r"^\s*find_package\(\s*(\w+)\s+(\d+(?:\.\d+){0,2})\b", re.MULTILINE)
 
 IN_REPO_SOURCE_LINES = (
     'set(SOURCE_PATH "${CMAKE_CURRENT_LIST_DIR}/../../../..")',
@@ -75,13 +89,47 @@ def registry_portfile(in_repo_text, port, tag, commit, sha512, github_repo):
     return "\n".join(header + lines) + "\n"
 
 
-def registry_manifest(in_repo_manifest, port, version, port_version):
+def cmake_minimums(cmake_text):
+    """Returns {vcpkg port: minimum version} for every find_package(<pkg> <version>) of a known package."""
+    minimums = {}
+    for package, version in FIND_PACKAGE_RE.findall(cmake_text):
+        port = CMAKE_PACKAGE_PORTS.get(package)
+        if port is None:
+            continue
+        version = ".".join((version.split(".") + ["0", "0"])[:3])
+        if port in minimums and minimums[port] != version:
+            raise ReleaseError(f"{DEPENDENCIES_CMAKE} asks for {package} at both {minimums[port]} and {version}")
+        minimums[port] = version
+    return minimums
+
+
+def apply_minimums(dependencies, minimums, port):
+    """Adds version>= to each dependency the SDK's CMake states a minimum for; never lowers a stated one."""
+    result = []
+    for dep in dependencies:
+        name = dep if isinstance(dep, str) else dep.get("name")
+        minimum = minimums.get(name)
+        if minimum is None or (isinstance(dep, dict) and dep.get("host")):
+            result.append(dep)
+            continue
+        dep = {"name": dep} if isinstance(dep, str) else dict(dep)
+        stated = dep.get("version>=")
+        if stated is not None and parse_version(stated.split("#")[0]) < parse_version(minimum):
+            raise ReleaseError(f"{port}: in-repo vcpkg.json asks for {name} >= {stated}, but the SDK's CMake needs {minimum}")
+        dep.setdefault("version>=", minimum)
+        result.append(dep)
+    return result
+
+
+def registry_manifest(in_repo_manifest, port, version, port_version, minimums=None):
     manifest = dict(in_repo_manifest)
     if manifest.get("name") != port:
         raise ReleaseError(f"{port}: in-repo vcpkg.json is named {manifest.get('name')!r}")
     if manifest.get("version") != version:
         raise ReleaseError(f"{port}: in-repo vcpkg.json has version {manifest.get('version')!r}, the tag says {version}")
     manifest["homepage"] = HOMEPAGE
+    if minimums and "dependencies" in manifest:
+        manifest["dependencies"] = apply_minimums(manifest["dependencies"], minimums, port)
     manifest.pop("port-version", None)
     if port_version:
         # Keep port-version next to version, where vcpkg format-manifest puts it.
@@ -146,6 +194,11 @@ def main():
     baseline_file = args.registry / "versions" / "baseline.json"
     baseline = json.loads(baseline_file.read_text())["default"] if baseline_file.exists() else {}
 
+    dependencies_cmake = args.source / DEPENDENCIES_CMAKE
+    if not dependencies_cmake.exists():
+        raise ReleaseError(f"{DEPENDENCIES_CMAKE} is missing at the commit; the dependency minimums come from it")
+    minimums = cmake_minimums(dependencies_cmake.read_text())
+
     changes = []
     for product, port, version, tag, action in plan(args.tags, baseline, args.port_version):
         versions_dir = PRODUCTS[product][1]
@@ -157,7 +210,7 @@ def main():
             continue
         new_port_version = args.port_version
         in_repo = args.source / "packaging" / "vcpkg" / "ports" / port
-        manifest = registry_manifest(json.loads((in_repo / "vcpkg.json").read_text()), port, version, new_port_version)
+        manifest = registry_manifest(json.loads((in_repo / "vcpkg.json").read_text()), port, version, new_port_version, minimums)
         portfile = registry_portfile((in_repo / "portfile.cmake").read_text(), port, tag, args.commit, args.sha512, args.github_repo)
         out = args.registry / "ports" / port
         out.mkdir(parents=True, exist_ok=True)
