@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.24)
+project(consumer_both LANGUAGES CXX)
+# Both products in one install tree: they share the split-commons port and must not collide on any file.
+find_package(split-client-side CONFIG REQUIRED)
+find_package(split-server-side CONFIG REQUIRED)
+add_executable(client_side client_side.cpp)
+target_compile_features(client_side PRIVATE cxx_std_17)
+target_link_libraries(client_side PRIVATE split::client_side)
+add_executable(server_side server_side.cpp)
+target_compile_features(server_side PRIVATE cxx_std_17)
+target_link_libraries(server_side PRIVATE split::server_side)

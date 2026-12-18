@@ -1,0 +1,41 @@
+trigger:
+  name: cpp-client release tag
+  identifier: cpp_client_release_tag
+  enabled: true
+  description: Prepares the registry update when a split-<product>-v<x.y.z> tag is pushed to cpp-client.
+  tags: {}
+  orgIdentifier: PROD
+  projectIdentifier: Harness_Split
+  pipelineIdentifier: split_vcpkg_registry_release_cpp_client
+  source:
+    type: Webhook
+    spec:
+      type: Harness
+      spec:
+        type: Push
+        spec:
+          # The tags of one release arrive together and must not cancel each other.
+          autoAbortPreviousExecutions: false
+          payloadConditions:
+            - key: <+trigger.payload.ref.name>
+              operator: Regex
+              value: ^(refs/tags/)?split-(commons|client-side|server-side)-v[0-9]+\.[0-9]+\.[0-9]+$
+          headerConditions: []
+          repoName: cpp-client
+          actions: []
+  inputYaml: |
+    pipeline:
+      identifier: split_vcpkg_registry_release_cpp_client
+      variables:
+        - name: tag
+          type: String
+          value: <+trigger.payload.ref.name>
+        - name: port_version
+          type: String
+          value: "0"
+        - name: dry_run
+          type: String
+          value: "false"
+        - name: settle_seconds
+          type: String
+          value: "90"

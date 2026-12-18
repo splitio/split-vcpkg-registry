@@ -1,0 +1,78 @@
+# Harness FME (Split) vcpkg registry
+
+A [vcpkg](https://vcpkg.io) git registry for the Harness FME (Split) C++ SDK:
+
+| Port | What it is |
+|---|---|
+| `split-client-side` | The client-side SDK: a client is bound to its key (devices, desktop and embedded apps). |
+| `split-server-side` | The server-side SDK: any key is evaluated and passed on every call (services). |
+| `split-commons` | The core both products share. You don't need to list it; the products depend on it. |
+
+The sources are at [github.com/splitio/cpp-client](https://github.com/splitio/cpp-client). The SDK is in beta.
+
+## Using the SDK
+
+Add this registry next to the default one in your project's `vcpkg-configuration.json`. Set `baseline` to a commit of this repository; moving the baseline is how you pick up new releases.
+
+```json
+{
+  "default-registry": {
+    "kind": "git",
+    "repository": "https://github.com/microsoft/vcpkg",
+    "baseline": "<a microsoft/vcpkg commit, e.g. the one of tag 2026.10.16>"
+  },
+  "registries": [
+    {
+      "kind": "git",
+      "repository": "https://github.com/splitio/vcpkg-registry",
+      "baseline": "<a commit of this repository>",
+      "packages": [ "split-commons", "split-client-side", "split-server-side" ]
+    }
+  ]
+}
+```
+
+Then depend on the product you use in `vcpkg.json`:
+
+```json
+{
+  "dependencies": [ "split-client-side" ]
+}
+```
+
+and link it from CMake:
+
+```cmake
+find_package(split-client-side CONFIG REQUIRED)
+target_link_libraries(app PRIVATE split::client_side)
+```
+
+For the server-side SDK, use `split-server-side` and `split::server_side`. The SDK needs C++17 or later.
+
+## How releases get here
+
+Nobody edits `ports/` or `versions/` by hand. The Harness pipeline `split_vcpkg_registry_release_cpp_client` (Harness_Split) does it:
+
+1. A `split-<commons|client-side|server-side>-v<x.y.z>` tag pushed to cpp-client starts it. It can also be run by hand with a tag.
+2. It releases every release tag on that commit together. It generates each port from the in-repo port at `packaging/vcpkg/ports/<port>` in cpp-client at the tag ([tools/update_ports.py](tools/update_ports.py)). The registry port downloads the release from GitHub, pinned to the commit and its SHA512, and uses the public homepage.
+3. It records the versions (`vcpkg x-add-version`). It then installs the client-side product, the server-side product, and both, from the new registry commit, and builds and runs a consumer for each ([tools/test-install.sh](tools/test-install.sh)).
+4. It pushes `release/cpp-client-<commit>-pv<port-version>` and opens a pull request. Merging the pull request publishes the release; the registry is then synced to GitHub.
+
+The tags of one release start one run each. The first run opens the pull request; the others find its branch and stop. A port is regenerated only when the registry doesn't have that version yet. Published versions are never rewritten.
+
+The pipeline waits up to 30 minutes for the release commit to appear on github.com/splitio/cpp-client. If cpp-client hasn't been synced to GitHub by then, the run fails; sync it and run the pipeline again.
+
+### Port-only fixes
+
+To fix a port without a new SDK release (for example, a dependency change in the in-repo port), merge the fix to cpp-client. Then run the pipeline by hand with the release tag and `port_version` set to the next number (1, 2, …). The port-version only applies to a version the registry already has.
+
+Note that the port is still generated from the in-repo port at the tag. A fix that only exists on cpp-client `main` needs a new release tag, or a change to the generator here.
+
+### Running it locally
+
+```sh
+export VCPKG_ROOT=/path/to/vcpkg   # a full clone at the release in use, bootstrapped
+DRY_RUN=true tools/release.sh split-client-side-v0.2.0
+```
+
+A dry run generates, versions and tests on a local branch and pushes nothing. Reading cpp-client from Harness Code may need `HC_TOKEN`.

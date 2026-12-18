@@ -1,0 +1,83 @@
+pipeline:
+  name: split_vcpkg_registry_release_cpp_client
+  identifier: split_vcpkg_registry_release_cpp_client
+  projectIdentifier: Harness_Split
+  orgIdentifier: PROD
+  description: Updates the split-vcpkg-registry ports for a cpp-client release tag (split-commons, split-client-side, split-server-side), installs them from the registry into consumer projects, and opens a pull request on the registry. Runs on every cpp-client release tag, or by hand with a tag (and a port-version for a port-only fix). A dry run generates and tests and pushes nothing.
+  tags:
+    sdk: cpp
+  variables:
+    - name: tag
+      type: String
+      description: cpp-client release tag, e.g. split-client-side-v0.2.0. Every release tag on its commit is released together.
+      required: true
+      value: <+input>
+    - name: port_version
+      type: String
+      description: Port-version for a port-only fix of a version the registry already has. 0 for a new release.
+      required: true
+      value: <+input>.default(0)
+    - name: dry_run
+      type: String
+      description: true generates the ports and tests the install but pushes nothing and opens no pull request.
+      required: true
+      value: <+input>.default(true).allowedValues(true,false)
+    - name: settle_seconds
+      type: String
+      description: Wait before resolving the tags, so every tag of a release has been pushed (the tag trigger sets 90).
+      required: true
+      value: <+input>.default(0)
+  stages:
+    - stage:
+        name: Release
+        identifier: Release
+        description: Ubuntu 22.04 (GCC 11), C++20, vcpkg 2026.10.16 as the default registry.
+        type: CI
+        spec:
+          cloneCodebase: false
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec:
+              size: flex
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Prepare registry update
+                  identifier: prepare_registry_update
+                  timeout: 2h
+                  spec:
+                    connectorRef: dockerhub
+                    image: ubuntu:22.04
+                    shell: Bash
+                    envVariables:
+                      TAG: <+pipeline.variables.tag>
+                      PORT_VERSION: <+pipeline.variables.port_version>
+                      DRY_RUN: <+pipeline.variables.dry_run>
+                      SETTLE_SECONDS: <+pipeline.variables.settle_seconds>
+                      HC_TOKEN: <+secrets.getValue("harness-code-token")>
+                      VCPKG_RELEASE: 2026.10.16
+                      CXX_STANDARD: "20"
+                    command: |
+                      set -euo pipefail
+                      export DEBIAN_FRONTEND=noninteractive
+                      apt-get update -qq
+                      apt-get install -y -qq --no-install-recommends build-essential git ca-certificates curl zip unzip tar \
+                        pkg-config ninja-build python3 python3-pip perl linux-libc-dev >/dev/null
+                      PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install -q 'cmake>=3.24'
+                      g++ --version | head -1
+                      cmake --version | head -1
+
+                      # Full history: the consumer test uses this checkout as the builtin default registry.
+                      git clone -q --branch "$VCPKG_RELEASE" https://github.com/microsoft/vcpkg.git /harness/vcpkg
+                      /harness/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+                      export VCPKG_ROOT=/harness/vcpkg VCPKG_DISABLE_METRICS=1
+
+                      git -c credential.helper= -c 'credential.helper=!f() { echo username=token; echo "password=${HC_TOKEN}"; }; f' \
+                        clone -q --branch main https://git0.harness.io/l7B_kbSEQD2wjrM7PShm5w/PROD/Harness_Split/split-vcpkg-registry.git /harness/registry
+                      cd /harness/registry
+                      git log -1 --format='registry main: %H %s'
+                      WORK_DIR=/harness/work tools/release.sh "$TAG"

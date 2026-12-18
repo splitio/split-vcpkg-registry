@@ -1,0 +1,4 @@
+/work/
+build/
+vcpkg_installed/
+__pycache__/
