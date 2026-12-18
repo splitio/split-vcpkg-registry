@@ -10,7 +10,8 @@
 # Environment:
 #   VCPKG_ROOT           vcpkg checkout (full history; the consumer test uses it as the default registry)  required
 #   PORT_VERSION         port-version for a port-only fix of an already published version                 default 0
-#   DRY_RUN              true: generate and test, push nothing                                              default true
+#   DRY_RUN              true: generate and test, push nothing; when the registry already has the release,
+#                        test the registry as it is                                                         default true
 #   SETTLE_SECONDS       wait before resolving the tags, so every tag of a release has been pushed          default 0
 #   GITHUB_WAIT_MINUTES  how long to wait for the commit to reach github.com/splitio/cpp-client             default 30
 #   HC_TOKEN             Harness Code token: read cpp-client, push the branch, open the pull request        needed unless DRY_RUN
@@ -105,6 +106,12 @@ python3 -I "$registry_dir/tools/update_ports.py" --source "$work/cpp-client" --r
 mapfile -t changed < <(python3 -I -c 'import json,sys; [print(c["port"]) for c in json.load(open(sys.argv[1]))["changes"]]' "$work/summary.json")
 if (( ${#changed[@]} == 0 )); then
     echo "The registry already has this release; nothing to do."
+    if [[ "$DRY_RUN" == true ]]; then
+        # Still worth a test: the registry as it is (for example a branch with a hand-maintained port change).
+        section "Dry run: installing the registry at $(git -C "$registry_dir" rev-parse --short HEAD) into consumer projects"
+        "$registry_dir/tools/test-install.sh" "$registry_dir" "$(git -C "$registry_dir" rev-parse HEAD)" \
+            "$work/cpp-client" "$work/consumers"
+    fi
     exit 0
 fi
 title="$(python3 -I -c '
