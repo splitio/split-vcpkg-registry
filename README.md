@@ -26,7 +26,7 @@ Add this registry next to the default one in your project's `vcpkg-configuration
   "registries": [
     {
       "kind": "git",
-      "repository": "https://github.com/splitio/vcpkg-registry",
+      "repository": "https://github.com/splitio/split-vcpkg-registry",
       "baseline": "<a commit of this repository>",
       "packages": [ "split-commons", "split-client-side", "split-server-side", "openfeature-cpp-sdk", "split-openfeature-client" ]
     }
