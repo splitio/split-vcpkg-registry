@@ -13,6 +13,7 @@ asked for. Published versions are never rewritten. The result is written as JSON
 
 import argparse
 import json
+import os
 import pathlib
 import re
 import sys
@@ -103,6 +104,37 @@ def cmake_minimums(cmake_text):
     return minimums
 
 
+VERSION_KEYS = ("version", "version-semver", "version-string", "version-date")
+NUMERIC_VERSION_RE = re.compile(r"^\d+(?:\.\d+)*$")
+
+
+def padded(version):
+    return tuple(int(part) for part in (version.split(".") + ["0", "0"])[:3])
+
+
+def resolve_minimums(minimums, vcpkg_root):
+    """Maps each CMake minimum to the lowest version the vcpkg version database has at or above it.
+
+    A version>= must name a version vcpkg knows (nlohmann-json has 3.11.2, never 3.11.0), or every install fails.
+    """
+    resolved = {}
+    for port, minimum in minimums.items():
+        db = vcpkg_root / "versions" / f"{port[0]}-" / f"{port}.json"
+        if not db.exists():
+            raise ReleaseError(f"no vcpkg version database for {port} at {db}")
+        candidates = []
+        for entry in json.loads(db.read_text())["versions"]:
+            text = next((entry[key] for key in VERSION_KEYS if key in entry), None)
+            if text is None or not NUMERIC_VERSION_RE.match(text) or padded(text) < padded(minimum):
+                continue
+            candidates.append((padded(text), entry.get("port-version", 0), text))
+        if not candidates:
+            raise ReleaseError(f"vcpkg has no {port} at or above {minimum}, which the SDK's CMake needs")
+        _, port_version, text = min(candidates)
+        resolved[port] = f"{text}#{port_version}" if port_version else text
+    return resolved
+
+
 def apply_minimums(dependencies, minimums, port):
     """Adds version>= to each dependency the SDK's CMake states a minimum for; never lowers a stated one."""
     result = []
@@ -114,7 +146,7 @@ def apply_minimums(dependencies, minimums, port):
             continue
         dep = {"name": dep} if isinstance(dep, str) else dict(dep)
         stated = dep.get("version>=")
-        if stated is not None and parse_version(stated.split("#")[0]) < parse_version(minimum):
+        if stated is not None and padded(stated.split("#")[0]) < padded(minimum.split("#")[0]):
             raise ReleaseError(f"{port}: in-repo vcpkg.json asks for {name} >= {stated}, but the SDK's CMake needs {minimum}")
         dep.setdefault("version>=", minimum)
         result.append(dep)
@@ -180,6 +212,9 @@ def main():
     parser.add_argument("--sha512", required=True, help="SHA512 of the GitHub archive of the commit")
     parser.add_argument("--github-repo", default="splitio/cpp-client")
     parser.add_argument("--port-version", type=int, default=0)
+    parser.add_argument("--vcpkg-root", type=pathlib.Path, default=os.environ.get("VCPKG_ROOT"),
+                        help="vcpkg checkout whose version database the dependency minimums are resolved against "
+                             "(default: $VCPKG_ROOT)")
     parser.add_argument("--summary", required=True, type=pathlib.Path)
     parser.add_argument("tags", nargs="+", help="every release tag that points at the commit")
     args = parser.parse_args()
@@ -190,6 +225,8 @@ def main():
         raise ReleaseError("--sha512 must be 128 hex digits")
     if args.port_version < 0:
         raise ReleaseError("--port-version must not be negative")
+    if args.vcpkg_root is None:
+        raise ReleaseError("--vcpkg-root (or VCPKG_ROOT) is needed to resolve the dependency minimums")
 
     baseline_file = args.registry / "versions" / "baseline.json"
     baseline = json.loads(baseline_file.read_text())["default"] if baseline_file.exists() else {}
@@ -197,7 +234,7 @@ def main():
     dependencies_cmake = args.source / DEPENDENCIES_CMAKE
     if not dependencies_cmake.exists():
         raise ReleaseError(f"{DEPENDENCIES_CMAKE} is missing at the commit; the dependency minimums come from it")
-    minimums = cmake_minimums(dependencies_cmake.read_text())
+    minimums = resolve_minimums(cmake_minimums(dependencies_cmake.read_text()), args.vcpkg_root)
 
     changes = []
     for product, port, version, tag, action in plan(args.tags, baseline, args.port_version):
