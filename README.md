@@ -68,6 +68,8 @@ target_link_libraries(app PRIVATE split::openfeature_client)
 
 The provider and the OpenFeature SDK are built against the Abseil your vcpkg baseline has; the provider's own pin to Abseil 20250814 doesn't apply here, so you don't need an Abseil override. Both are static libraries.
 
+The full step-by-step guide, with complete examples for the provider and the SDK, is [docs/install-guide.md](docs/install-guide.md). The Harness pipeline `split_vcpkg_registry_check_guide` builds and runs its code exactly as written, from GitHub, the way a customer does ([tools/check-guide.sh](tools/check-guide.sh)).
+
 ## How releases get here
 
 Nobody edits the SDK ports (`split-commons`, `split-client-side`, `split-server-side`) or their versions by hand. The Harness pipeline `split_vcpkg_registry_release_cpp_client` (Harness_Split) does it:

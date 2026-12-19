@@ -1,0 +1,65 @@
+pipeline:
+  name: split_vcpkg_registry_check_guide
+  identifier: split_vcpkg_registry_check_guide
+  projectIdentifier: Harness_Split
+  orgIdentifier: PROD
+  description: Builds and runs the code in the customer install guide (docs/install-guide.md) exactly as written, the way a customer does - vcpkg 2026.10.16 and the registry from github.com/splitio/split-vcpkg-registry at the guide's baselines, C++17 and C++20. Pushes nothing and uses no SDK key.
+  tags:
+    sdk: cpp
+  variables:
+    - name: registry_branch
+      type: String
+      description: Registry branch whose docs/install-guide.md to check (for example a pull request branch). The packages always come from GitHub, at the guide's baseline.
+      required: true
+      value: <+input>.default(main)
+  stages:
+    - stage:
+        name: Check guide
+        identifier: Check_guide
+        description: Ubuntu 22.04 (GCC 11), vcpkg 2026.10.16, C++17 and C++20.
+        type: CI
+        spec:
+          cloneCodebase: false
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec:
+              size: flex
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Build and run the guide examples
+                  identifier: build_and_run_guide_examples
+                  timeout: 2h
+                  spec:
+                    connectorRef: dockerhub
+                    image: ubuntu:22.04
+                    shell: Bash
+                    envVariables:
+                      REGISTRY_BRANCH: <+pipeline.variables.registry_branch>
+                      HC_TOKEN: <+secrets.getValue("harness-code-token")>
+                      VCPKG_RELEASE: 2026.10.16
+                      CXX_STANDARDS: 17 20
+                    command: |
+                      set -euo pipefail
+                      export DEBIAN_FRONTEND=noninteractive
+                      apt-get update -qq
+                      apt-get install -y -qq --no-install-recommends build-essential git ca-certificates curl zip unzip tar \
+                        pkg-config ninja-build python3 python3-pip perl linux-libc-dev >/dev/null
+                      PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install -q 'cmake>=3.24'
+                      g++ --version | head -1
+                      cmake --version | head -1
+
+                      # Section 2 of the guide.
+                      git clone -q --branch "$VCPKG_RELEASE" https://github.com/microsoft/vcpkg.git /harness/vcpkg
+                      /harness/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+                      export VCPKG_ROOT=/harness/vcpkg VCPKG_DISABLE_METRICS=1
+
+                      # Only the guide and the check script come from Harness Code; the packages come from GitHub.
+                      git -c credential.helper= -c 'credential.helper=!f() { echo username=token; echo "password=${HC_TOKEN}"; }; f' \
+                        clone -q --depth 1 --branch "$REGISTRY_BRANCH" https://git0.harness.io/l7B_kbSEQD2wjrM7PShm5w/PROD/Harness_Split/split-vcpkg-registry.git /harness/registry
+                      git -C /harness/registry log -1 --format="guide from $REGISTRY_BRANCH: %H %s"
+                      bash /harness/registry/tools/check-guide.sh /harness/registry/docs/install-guide.md /harness/guide
