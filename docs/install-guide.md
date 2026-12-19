@@ -106,8 +106,10 @@ The `split::openfeature_client` target brings the include paths and libraries of
 
 <!-- example: openfeature/main.cpp -->
 ```cpp
+#include <chrono>
 #include <memory>
 #include <string>
+#include <thread>
 
 #include <openfeature/openfeature_api.h>
 #include <split/openfeature/client_side.hpp>
@@ -127,9 +129,18 @@ int main() {
     bool new_checkout = client->GetBooleanValue("new_checkout", false);
     std::string theme = client->GetStringValue("theme", "light");
 
-    // To evaluate for another user, pass a targeting key.
-    auto other_user = openfeature::EvaluationContext::Builder().WithTargetingKey("user-456").Build();
-    bool other_checkout = client->GetBooleanValue("new_checkout", false, other_user);
+    // Another targeting key has its own client and readiness. Start it and wait before evaluating for that user.
+    auto other_sdk_client = factory.client("user-456");
+    const auto other_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!other_sdk_client.IsReady() && std::chrono::steady_clock::now() < other_deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    if (other_sdk_client.IsReady()) {
+        auto other_user = openfeature::EvaluationContext::Builder().WithTargetingKey("user-456").Build();
+        bool other_checkout = client->GetBooleanValue("new_checkout", false, other_user);
+    } else {
+        // Handle the ready timeout for user-456.
+    }
 
     // 4. Shut down before exiting. This also destroys the factory and flushes impressions and events.
     api.Shutdown();
@@ -142,7 +153,7 @@ What to know:
 - **Supported types:** boolean, string, integer, double and object.
 - **The treatment is the variant:** each value is parsed from the flag's treatment. A treatment that can't be parsed to the requested type returns your default with `PARSE_ERROR`. A flag that doesn't exist (treatment `control`) returns your default with `FLAG_NOT_FOUND`.
 - **Flag configuration:** the treatment's configuration is in the flag metadata under `config`.
-- **Before the SDK is ready:** evaluations return your default with `PROVIDER_NOT_READY` and don't wait. Once the SDK is ready, later evaluations return real values.
+- **Before the SDK is ready:** evaluations return your default with `PROVIDER_NOT_READY` and don't wait. Once the SDK is ready, later evaluations return real values. `SetProviderAndWait` covers only the factory's default key; an explicit targeting key has its own readiness, which is why the example waits for `factory.client("user-456")` before evaluating for that user.
 - **Ready timeout:** if the SDK isn't ready within the provider's ready timeout, the provider stays in `ERROR` status, although evaluations recover once the SDK is ready. To change the timeout, pass it as the second argument: `OpenFeatureProvider(factory, std::chrono::seconds(5))`.
 - **Bucketing key:** you can add a `bucketingKey` attribute to the evaluation context, together with a targeting key.
 - **Reserved attributes:** `targetingKey`, `trafficType` and `bucketingKey` are not forwarded as Harness FME attributes. Other context attributes are.
@@ -179,26 +190,37 @@ target_link_libraries(my_app PRIVATE split::client_side)
 
 <!-- example: sdk/main.cpp -->
 ```cpp
+#include <chrono>
+#include <thread>
+
 #include <split/client_side.hpp>
 
 int main() {
     auto factory = split::client_side::SplitFactory::Create("YOUR_CLIENT_SIDE_SDK_KEY", "user-123");
     auto client = factory.client();
 
-    client.On(split::SdkEvent::kSdkReady, [](auto, auto) { /* flags are ready for user-123 */ });
-    client.On(split::SdkEvent::kSdkReadyTimedOut, [](auto, auto) { /* not ready within the ready timeout */ });
-
-    if (client.GetTreatment("new_checkout") == "on") {
-        // ...
+    // Create returns before synchronization finishes. Wait for this key, with a deadline, before evaluating.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!client.IsReady() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
-    client.Track("user", "checkout", 42.0);
 
+    if (client.IsReady()) {
+        if (client.GetTreatment("new_checkout") == "on") {
+            // ...
+        }
+        client.Track("user", "checkout", 42.0);
+    } else {
+        // Handle the ready timeout.
+    }
+
+    // Destroy after evaluation and tracking. This also flushes impressions and events.
     factory.Destroy();
     return 0;
 }
 ```
 
-Until the SDK is ready, `GetTreatment` returns `control`. Wait for `kSdkReady`, or check `client.IsReady()`. Defaults such as the ready timeout (10 seconds), polling intervals and queue sizes can all be changed in `split::client_side::Config`.
+Until the SDK is ready, `GetTreatment` returns `control`. The example polls `client.IsReady()` with a 10-second deadline and skips evaluation and tracking if readiness times out; you can use the `kSdkReady` and `kSdkReadyTimedOut` events instead. Defaults such as the ready timeout (10 seconds), polling intervals and queue sizes can all be changed in `split::client_side::Config`.
 
 ## 6. Build
 
