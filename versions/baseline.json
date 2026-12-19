@@ -5,11 +5,11 @@
       "port-version": 0
     },
     "split-client-side": {
-      "baseline": "0.2.0",
+      "baseline": "0.3.0",
       "port-version": 0
     },
     "split-commons": {
-      "baseline": "0.2.0",
+      "baseline": "0.3.0",
       "port-version": 0
     },
     "split-openfeature-client": {
@@ -17,7 +17,7 @@
       "port-version": 0
     },
     "split-server-side": {
-      "baseline": "0.2.0",
+      "baseline": "0.3.0",
       "port-version": 0
     }
   }
