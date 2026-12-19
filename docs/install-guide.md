@@ -52,7 +52,7 @@ In your project's root directory, create `vcpkg-configuration.json`:
     {
       "kind": "git",
       "repository": "https://github.com/splitio/split-vcpkg-registry",
-      "baseline": "03da5f94ff7226f6e4b0154978304588c7e9cd7d",
+      "baseline": "9cc23f840a5d5dc6a17c45f5a72a8652b5e04cbd",
       "packages": [
         "split-commons",
         "split-client-side",
@@ -66,7 +66,7 @@ In your project's root directory, create `vcpkg-configuration.json`:
 ```
 
 - The vcpkg `baseline` above is vcpkg release 2026.10.16, the release we test with. To use a different release, run `git -C "$VCPKG_ROOT" rev-parse <tag>^{commit}` and use that commit.
-- The registry `baseline` above is the first commit with the OpenFeature packages: `split-openfeature-client` 0.2.0, `openfeature-cpp-sdk` 0.1.5, and the SDK packages at 0.2.0. The baseline selects which versions you get. To pick up a newer release later, move it to the latest commit: `git ls-remote https://github.com/splitio/split-vcpkg-registry HEAD`.
+- The registry `baseline` above is the 0.3.0 release: `split-openfeature-client` 0.3.0, the SDK packages (`split-commons`, `split-client-side`, `split-server-side`) at 0.3.0, and `openfeature-cpp-sdk` 0.1.5. The baseline selects which versions you get. To pick up a newer release later, move it to the latest commit: `git ls-remote https://github.com/splitio/split-vcpkg-registry HEAD`.
 - Keep the `packages` list as shown. It tells vcpkg that these packages come from the Harness FME registry and not the default one.
 
 ## 4. Use the OpenFeature provider
@@ -216,11 +216,11 @@ vcpkg downloads and builds the dependencies during the first configure. The firs
 - **Abseil version errors:** don't add an Abseil override. The provider and the OpenFeature SDK are built against the Abseil your vcpkg baseline provides.
 - **Linking errors about Abseil or OpenFeature:** link `split::openfeature_client` and nothing else from these packages. It carries all its dependencies.
 - **Flags always return the default:** check that you use a client-side SDK key, that the SDK became ready (for OpenFeature, `SetProviderAndWait` didn't time out), and that the flag exists in the environment of that key.
-- **Logs:** to send SDK logs to your own logger, use `Config::set_logger`.
+- **Logs:** the SDK writes warnings and errors to stderr. For more detail, set `Config::set_log_level(split::LogLevel::kDebug)`, or set the `SPLIT_LOG_LEVEL` environment variable (`debug`, `info`, `warn`, `error` or `none`) without rebuilding. To send the lines to your own logging system, use `Config::set_log_handler` (structured fields) or `Config::set_logger` (text).
 
 ## 8. Upgrading
 
 1. Move the Harness FME registry `baseline` in `vcpkg-configuration.json` to a newer registry commit.
 2. Reconfigure your build.
 
-To pin an exact version instead, add `"overrides"` to `vcpkg.json`, for example `{ "name": "split-openfeature-client", "version": "0.2.0" }`.
+To pin an exact version instead, add `"overrides"` to `vcpkg.json`, for example `{ "name": "split-openfeature-client", "version": "0.3.0" }`.
