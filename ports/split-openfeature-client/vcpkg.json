@@ -1,6 +1,6 @@
 {
   "name": "split-openfeature-client",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Harness FME (Split) OpenFeature provider for C++: serves OpenFeature flag evaluations from a split-client-side factory.",
   "homepage": "https://github.com/splitio/split-openfeature-provider-cpp-client",
   "license": "Apache-2.0",
@@ -14,11 +14,11 @@
     },
     {
       "name": "split-client-side",
-      "version>=": "0.2.0"
+      "version>=": "0.3.0"
     },
     {
       "name": "split-commons",
-      "version>=": "0.2.0"
+      "version>=": "0.3.0"
     },
     {
       "name": "vcpkg-cmake",
