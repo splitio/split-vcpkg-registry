@@ -53,7 +53,15 @@ class ReleaseError(Exception):
 
 
 def parse_version(text):
-    return tuple(int(part) for part in text.split("."))
+    """Compare numeric releases and SemVer prereleases (0.3.0-beta < 0.3.0)."""
+    base, separator, prerelease = text.partition("-")
+    numbers = tuple(int(part) for part in base.split("."))
+    if not separator:
+        return numbers + (1,)
+    identifiers = []
+    for part in prerelease.split("."):
+        identifiers.append((0, int(part), "") if part.isdigit() else (1, 0, part))
+    return numbers + (0, tuple(identifiers))
 
 
 def registry_portfile(in_repo_text, port, tag, commit, sha512, github_repo):
