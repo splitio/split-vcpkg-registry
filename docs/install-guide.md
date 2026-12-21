@@ -52,7 +52,7 @@ In your project's root directory, create `vcpkg-configuration.json`:
     {
       "kind": "git",
       "repository": "https://github.com/splitio/split-vcpkg-registry",
-      "baseline": "2aaff96e8611422e68f386edc3b1d94fcde32720",
+      "baseline": "a0a85e90cacde1dbc95c2f135f790a8d07752747",
       "packages": [
         "split-commons",
         "split-client-side",
