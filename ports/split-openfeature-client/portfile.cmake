@@ -5,7 +5,7 @@ vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO splitio/split-openfeature-provider-cpp-client
-    REF 3291709676ebc70b16421f88e9a37cff41491799  # v0.3.0
+    REF 3291709676ebc70b16421f88e9a37cff41491799  # v0.3.0-beta
     SHA512 966d64d471c7ad13d3ebb2afc433448d0f42b45ee93d6a5dab990b3f76ad4ba7be26d9da4195bd448832abd10cc0dc4708a5237f475eab73999e56132d0e20bc
     HEAD_REF main)
 
