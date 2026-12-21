@@ -28,7 +28,7 @@ REGISTRY_REPO=split-vcpkg-registry
 REGISTRY_URL="${HC_GIT}/${REGISTRY_REPO}.git"
 CODE_API="https://harness0.harness.io/gateway/code/api/v1/repos/${ACCOUNT}/${ORG}/${PROJECT}/${REGISTRY_REPO}/+"
 GITHUB_REPO=splitio/cpp-client
-TAG_RE='^split-(commons|client-side|server-side)-v[0-9]+\.[0-9]+\.[0-9]+$'
+TAG_RE='^split-(commons|client-side|server-side)-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 
 PORT_VERSION="${PORT_VERSION:-0}"
 DRY_RUN="${DRY_RUN:-true}"

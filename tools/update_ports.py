@@ -170,8 +170,9 @@ def registry_manifest(in_repo_manifest, port, version, port_version, minimums=No
     if manifest.get("name") != port:
         raise ReleaseError(f"{port}: in-repo vcpkg.json is named {manifest.get('name')!r}")
     if "-" in version:
-        if manifest.get("version-semver") != version:
-            raise ReleaseError(f"{port}: in-repo vcpkg.json has version {manifest.get('version-semver')!r}, the tag says {version}")
+        source_version = manifest.get("version-semver", manifest.get("version"))
+        if source_version != version and source_version != version.split("-", 1)[0]:
+            raise ReleaseError(f"{port}: in-repo vcpkg.json has version {source_version!r}, the tag says {version}")
         manifest.pop("version", None)
         manifest["version-semver"] = version
     else:
@@ -182,6 +183,13 @@ def registry_manifest(in_repo_manifest, port, version, port_version, minimums=No
     manifest["homepage"] = HOMEPAGE
     if minimums and "dependencies" in manifest:
         manifest["dependencies"] = apply_minimums(manifest["dependencies"], minimums, port)
+    if "-" in version:
+        # A beta product must not resolve a stable commons from a beta-only registry.
+        for dep in manifest.get("dependencies", []):
+            if isinstance(dep, dict) and dep.get("name") == "split-commons" and "version>=" in dep:
+                current = dep["version>="].split("#", 1)[0]
+                if current == version.split("-", 1)[0] or parse_version(current) < parse_version(version):
+                    dep["version>="] = version
     manifest.pop("port-version", None)
     if port_version:
         # Keep port-version next to version, where vcpkg format-manifest puts it.
@@ -261,7 +269,9 @@ def main():
         versions_dir = PRODUCTS[product][1]
         source_version = (args.source / "versions" / versions_dir).read_text().strip()
         if source_version != version:
-            raise ReleaseError(f"{tag}: versions/{versions_dir} at the commit says {source_version}")
+            # Beta aliases may point at a numeric release commit whose numeric core matches the tag.
+            if "-" not in version or source_version != version.split("-", 1)[0]:
+                raise ReleaseError(f"{tag}: versions/{versions_dir} at the commit says {source_version}")
         if action == "skip":
             print(f"{port} {version}: already in the registry, nothing to do")
             continue
