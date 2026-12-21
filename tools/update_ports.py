@@ -24,7 +24,7 @@ PRODUCTS = {
     "client-side": ("split-client-side", "client_side"),
     "server-side": ("split-server-side", "server_side"),
 }
-TAG_RE = re.compile(r"^split-(commons|client-side|server-side)-v(\d+\.\d+\.\d+)$")
+TAG_RE = re.compile(r"^split-(commons|client-side|server-side)-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$")
 HOMEPAGE = "https://github.com/splitio/cpp-client"
 
 # CMake package -> vcpkg port, for the dependencies whose minimum version the SDK's CMake states. The registry port
@@ -169,8 +169,16 @@ def registry_manifest(in_repo_manifest, port, version, port_version, minimums=No
     manifest = dict(in_repo_manifest)
     if manifest.get("name") != port:
         raise ReleaseError(f"{port}: in-repo vcpkg.json is named {manifest.get('name')!r}")
-    if manifest.get("version") != version:
-        raise ReleaseError(f"{port}: in-repo vcpkg.json has version {manifest.get('version')!r}, the tag says {version}")
+    if "-" in version:
+        if manifest.get("version-semver") != version:
+            raise ReleaseError(f"{port}: in-repo vcpkg.json has version {manifest.get('version-semver')!r}, the tag says {version}")
+        manifest.pop("version", None)
+        manifest["version-semver"] = version
+    else:
+        if manifest.get("version") != version:
+            raise ReleaseError(f"{port}: in-repo vcpkg.json has version {manifest.get('version')!r}, the tag says {version}")
+        manifest.pop("version-semver", None)
+        manifest["version"] = version
     manifest["homepage"] = HOMEPAGE
     if minimums and "dependencies" in manifest:
         manifest["dependencies"] = apply_minimums(manifest["dependencies"], minimums, port)
@@ -180,7 +188,7 @@ def registry_manifest(in_repo_manifest, port, version, port_version, minimums=No
         ordered = {}
         for key, value in manifest.items():
             ordered[key] = value
-            if key == "version":
+            if key in ("version", "version-semver"):
                 ordered["port-version"] = port_version
         manifest = ordered
     if port != "split-commons":
