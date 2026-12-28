@@ -5,8 +5,8 @@ vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO splitio/split-openfeature-provider-cpp-client
-    REF 00be99071fd439306a0f27a30abccb41f2affc79  # v0.3.0-beta
-    SHA512 76e3958822f78c9815bd6e1199776e99a87981c389362ef167f51c40461b74808986850b23d05b4299474ed66d7b2ea19141cb8c9ce79c90c22e11c8f4c2a997
+    REF 1da680c594771927b4846c4235be2f848ea9ece0  # v0.3.1-beta
+    SHA512 54e56c7562c300cd4efc2acd3fe6c348a79c281d80de40c72da57693994fb256cd048b566b26c7b467fd9ba823c73343faa53365dbc916bbdfd68fd02ee4aa13
     HEAD_REF main)
 
 # The provider accepts only the Abseil 20250814 line, to match an OpenFeature SDK built separately against it. Here
