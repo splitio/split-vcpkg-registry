@@ -52,7 +52,7 @@ In your project's root directory, create `vcpkg-configuration.json`:
     {
       "kind": "git",
       "repository": "https://github.com/splitio/split-vcpkg-registry",
-      "baseline": "a0a85e90cacde1dbc95c2f135f790a8d07752747",
+      "baseline": "ccff487657103daf870ad09b720988082f50d3c4",
       "packages": [
         "split-commons",
         "split-client-side",
@@ -66,7 +66,7 @@ In your project's root directory, create `vcpkg-configuration.json`:
 ```
 
 - The vcpkg `baseline` above is vcpkg release 2026.10.16, the release we test with. To use a different release, run `git -C "$VCPKG_ROOT" rev-parse <tag>^{commit}` and use that commit.
-- The registry `baseline` above is the 0.3.0-beta prerelease: `split-openfeature-client` 0.3.0-beta, the SDK packages (`split-commons`, `split-client-side`, `split-server-side`) at 0.3.0-beta, and `openfeature-cpp-sdk` 0.1.5. The baseline selects which versions you get. To pick up a newer release later, move it to the latest commit: `git ls-remote https://github.com/splitio/split-vcpkg-registry HEAD`.
+- The registry `baseline` above is the 0.3.1-beta prerelease: `split-openfeature-client` 0.3.1-beta, the SDK packages (`split-commons`, `split-client-side`, `split-server-side`) at 0.3.1-beta, and `openfeature-cpp-sdk` 0.1.5. The baseline selects which versions you get. To pick up a newer release later, move it to the latest commit: `git ls-remote https://github.com/splitio/split-vcpkg-registry HEAD`.
 - Keep the `packages` list as shown. It tells vcpkg that these packages come from the Harness FME registry and not the default one.
 
 ## 4. Use the OpenFeature provider
@@ -245,4 +245,4 @@ vcpkg downloads and builds the dependencies during the first configure. The firs
 1. Move the Harness FME registry `baseline` in `vcpkg-configuration.json` to a newer registry commit.
 2. Reconfigure your build.
 
-To pin an exact version instead, add `"overrides"` to `vcpkg.json`, for example `{ "name": "split-openfeature-client", "version-semver": "0.3.0-beta" }`.
+To pin an exact version instead, add `"overrides"` to `vcpkg.json`, for example `{ "name": "split-openfeature-client", "version-semver": "0.3.1-beta" }`.
